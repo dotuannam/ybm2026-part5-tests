@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YBM 2026 TOEIC Reading Part 5 (Test 1 – Test 10)</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="exam-features.css" />
+  <link rel="stylesheet" href="review-mode.css" />
+</head>
+<body>
+  <!-- Student Name Modal -->
+  <div id="nameModal" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-badge">YBM 2026 • TOEIC PART 5</div>
+      <h1>Chào mừng bạn đến với bài luyện tập</h1>
+      <p class="modal-subtitle">
+        Hệ thống gồm <strong>10 đề thi (Test 1 – Test 10)</strong>, mỗi đề <strong>30 câu</strong> (Câu <strong>101–130</strong>). Vui lòng nhập họ và tên của bạn trước khi bắt đầu làm bài.
+      </p>
+      <form id="nameForm" class="modal-form">
+        <label for="studentNameInput">Họ và tên học viên <span class="required">*</span></label>
+        <input id="studentNameInput" type="text" placeholder="Ví dụ: Nguyễn Văn A" autocomplete="name" required />
+        <p id="nameError" class="error-text hidden">Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).</p>
+        <button type="submit" class="btn btn-primary btn-full">Tiếp tục</button>
+      </form>
+      <div class="modal-footer">
+        <button id="modalAdminBtn" type="button" class="modal-admin-link">Dành cho Giáo viên / Quản trị (Admin) &rarr;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-title">YBM 2026 TOEIC Reading Part 5</div>
+        <div class="brand-sub">Bộ 10 đề thực chiến (Test 1 – Test 10 • Câu 101–130 • 30 câu/đề)</div>
+      </div>
+
+      <div class="header-right">
+        <div id="studentBadge" class="student-badge hidden">
+          <span class="student-label">Học viên:</span>
+          <strong id="studentNameDisplay"></strong>
+          <button id="changeStudentBtn" type="button" class="change-student-btn" title="Đổi học viên khác">Đổi tên</button>
+        </div>
+
+        <nav class="tabs" role="tablist">
+          <button id="tabTestBtn" class="tab-btn active" data-tab="test" role="tab">Làm bài</button>
+          <button id="tabAdminBtn" class="tab-btn" data-tab="admin" role="tab">Admin</button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: STUDENT TEST -->
+    <section id="testTab" class="tab-panel active">
+      <!-- Sequential Test Selector (Test 1 -> Test 10) -->
+      <div class="test-selector-card">
+        <div class="test-selector-header">
+          <div>
+            <span class="selector-title">Chọn đề làm bài:</span>
+            <span id="lockHintText" class="selector-hint">Các đề có biểu tượng 🔒 sẽ mở lần lượt khi giảng viên mở khóa. Bài đang làm được tự động lưu nháp.</span>
+          </div>
+          <button id="refreshUnlockStudentBtn" type="button" class="btn-link" title="Kiểm tra đề mới mở khóa & chế độ đáp án">
+            ↻ Cập nhật trạng thái đề
+          </button>
+        </div>
+        <div id="testSelectorBar" class="test-selector-bar"></div>
+        <p id="lockedToast" class="locked-toast hidden"></p>
+      </div>
+
+      <!-- Start Gate + Hidden Duration Timer -->
+      <div id="testStartGate" class="test-start-gate hidden"></div>
+
+      <!-- Progress Tracker -->
+      <div class="progress-bar-card">
+        <div class="progress-info">
+          <span>
+            <strong id="activeTestBadge" class="active-test-tag">Test 1</strong>
+            • Tiến độ: <strong id="answeredCount">0</strong> / <strong>30</strong> câu đã chọn (Câu 101–130)
+          </span>
+          <span id="cloudStatusBadge" class="status-pill">Sẵn sàng</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div id="questionNavPills" class="question-pills"></div>
+      </div>
+
+      <!-- Result Banner -->
+      <div id="resultBanner" class="result-banner hidden">
+        <div class="result-score-box">
+          <div id="resultTestTitle" class="result-label">KẾT QUẢ TEST 1</div>
+          <div class="result-score">
+            <span id="finalScore">0</span> / <span id="finalTotal">30</span>
+            <span class="result-unit">câu đúng</span>
+          </div>
+          <div id="finalPercent" class="result-percent">0%</div>
+        </div>
+        <div class="result-meta">
+          <p><strong>Học viên:</strong> <span id="resultStudentName"></span></p>
+          <p><strong>Đề thi:</strong> <span id="resultTestName"></span></p>
+          <div class="score-breakdown-chips">
+            <span class="breakdown-chip is-right">✓ Số câu đúng: <strong id="finalRightCount">0</strong> / 30</span>
+            <span class="breakdown-chip is-wrong">✗ Số câu sai: <strong id="finalWrongCount">0</strong> / 30</span>
+          </div>
+          <p><strong>Trạng thái lưu:</strong> <span id="saveStatusText"></span></p>
+          <p id="resultModeNote" class="muted-note">Kéo xuống để xem kết quả từng câu.</p>
+          <div class="result-actions">
+            <button id="retakeBtn" type="button" class="btn btn-secondary">Làm lại đề này</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Official Reading Test & Part 5 Directions -->
+      <section id="directionsCard" class="directions-card"></section>
+
+      <!-- Questions Grid (101-130) -->
+      <div id="questionsContainer" class="questions-grid"></div>
+
+      <!-- Bottom Submit Bar -->
+      <div id="submitBar" class="submit-bar">
+        <div class="submit-summary">
+          <strong id="submitTestLabel">Test 1</strong>: Đã chọn <strong id="answeredCountBottom">0</strong> / 30 câu
+          <span class="draft-autosave-hint">• Tự động lưu nháp khi chọn đáp án</span>
+        </div>
+        <button id="submitTestBtn" type="button" class="btn btn-primary btn-lg">Nộp bài</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: ADMIN -->
+    <section id="adminTab" class="tab-panel hidden">
+      <!-- Passcode Gate -->
+      <div id="adminLockCard" class="admin-lock-card">
+        <h2>Khu vực Quản trị (Admin)</h2>
+        <p>Nhập mã passcode để quản lý mở khóa đề thi, cài đặt chế độ hiển thị đáp án cho từng Test, xem bảng điểm và sửa bài <strong>YBM 2026 Reading Part 5</strong>.</p>
+        <form id="adminPasscodeForm" class="passcode-form">
+          <input id="adminPasscodeInput" type="password" inputmode="numeric" placeholder="Nhập passcode..." autocomplete="off" required />
+          <button id="adminUnlockBtn" type="submit" class="btn btn-primary">Mở khóa</button>
+        </form>
+        <p id="passcodeError" class="error-text hidden">Passcode không đúng. Vui lòng thử lại.</p>
+      </div>
+
+      <!-- Admin Dashboard -->
+      <div id="adminDashboard" class="admin-dashboard hidden">
+        <div class="admin-mode-bar" role="tablist" aria-label="Chế độ Quản trị">
+          <div class="admin-mode-tabs">
+            <button id="adminModeScoresBtn" type="button" class="admin-mode-btn active">
+              📊 Bảng điểm &amp; Quản lý
+            </button>
+            <button id="adminModeReviewBtn" type="button" class="admin-mode-btn">
+              🖍️ Chế độ Sửa bài (Highlight &amp; Đáp án)
+            </button>
+          </div>
+          <button id="adminQuickLockBtn" type="button" class="btn btn-outline">🔒 Khóa Admin</button>
+        </div>
+
+        <div id="adminScoresPane">
+          <!-- YBM 2026 Source Banner -->
+          <div class="ybm-source-banner">
+            <div class="ybm-source-header">
+              <span class="ybm-source-badge">NGUỒN ĐỀ GỐC: YBM 2026 READING PART 5</span>
+              <span class="ybm-source-range">Phạm vi: Câu 101 – 130 (10 Đề × 30 câu)</span>
+            </div>
+            <p class="ybm-source-desc">
+              Bộ đề gồm <strong>Test 1 đến Test 10 (YBM 2026)</strong>. Bạn có thể mở khóa tuần tự từng đề và cài đặt riêng <strong>Chế độ hiển thị đáp án sau khi nộp bài</strong> cho từng Test ngay bên dưới.
+            </p>
+          </div>
+
+          <!-- SECTION A: SEQUENTIAL UNLOCK & PER-TEST GRADING MODE MANAGER -->
+          <div class="unlock-manager-card">
+            <div class="unlock-manager-header">
+              <div>
+                <h3>Quản lý Mở khóa &amp; Chế độ Đáp án (YBM 2026: Test 1 – Test 10)</h3>
+                <p class="muted">
+                  Mặc định chỉ mở <strong>Test 1</strong>. Chế độ hiển thị đáp án (Chỉ Đúng-Sai / Hiện đáp án / Chỉ tổng điểm) có thể cài thủ công cho từng Test và đồng bộ ngay lên máy học viên.
+                </p>
+              </div>
+              <div class="unlock-quick-actions">
+                <button id="unlockNextBtn" type="button" class="btn btn-primary">🔓 Mở khóa đề tiếp theo</button>
+                <button id="resetToTest1Btn" type="button" class="btn btn-outline">Chỉ mở Test 1</button>
+              </div>
+            </div>
+
+            <div class="bulk-grading-bar">
+              <label for="bulkGradingModeSelect"><strong>Áp dụng chế độ hiển thị đáp án cho cả 10 Test:</strong></label>
+              <select id="bulkGradingModeSelect" class="filter-select">
+                <option value="right_wrong_only">✓/✗ Chỉ báo Đúng/Sai (Ẩn đáp án)</option>
+                <option value="show_answers">👁️ Hiện đáp án đúng</option>
+                <option value="score_only">🔢 Chỉ hiện tổng điểm</option>
+              </select>
+              <button id="applyBulkGradingBtn" type="button" class="btn btn-secondary btn-sm">Áp dụng cho cả 10 Test</button>
+            </div>
+
+            <div id="adminUnlockGrid" class="unlock-grid"></div>
+            <p id="unlockSyncStatus" class="unlock-sync-msg muted"></p>
+          </div>
+
+          <hr class="admin-divider" />
+
+          <!-- Email Notification ON/OFF Slot -->
+          <div id="adminEmailNotifySlot"></div>
+
+          <!-- SECTION B: SCOREBOARD -->
+          <div class="admin-header-row">
+            <div>
+              <h2>Bảng điểm học viên — YBM 2026 Reading Part 5</h2>
+              <p class="muted">Bộ 10 đề YBM 2026 (Câu 101–130) • Tab Sheet: <code id="targetSheetLabel"></code></p>
+            </div>
+            <div class="admin-actions">
+              <button id="refreshResultsBtn" type="button" class="btn btn-secondary">Làm mới</button>
+              <button id="exportCsvBtn" type="button" class="btn btn-primary">Xuất CSV</button>
+              <button id="lockAdminBtn" type="button" class="btn btn-outline">Khóa Admin</button>
+            </div>
+          </div>
+
+          <div id="configUpgradeNotice" class="warning-banner hidden">
+            <strong>Lưu ý Apps Script:</strong> Hãy cập nhật mã <strong>Code.gs v4.3</strong> mới nhất để đồng bộ Mở khóa đề, Cài đặt hiển thị đáp án, Email thông báo và Thời lượng làm bài.
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card"><div class="stat-label">Tổng lượt nộp</div><div id="statTotalCount" class="stat-value">0</div></div>
+            <div class="stat-card"><div class="stat-label">Điểm trung bình</div><div id="statAvgScore" class="stat-value">0 / 30</div></div>
+            <div class="stat-card"><div class="stat-label">Điểm cao nhất</div><div id="statMaxScore" class="stat-value">0 / 30</div></div>
+          </div>
+
+          <div class="toolbar">
+            <select id="adminTestFilter" class="filter-select">
+              <option value="ALL">Tất cả đề YBM 2026 (Test 1 – Test 10)</option>
+              <option value="Test 1 (YBM 2026 - Test 1)">Test 1 (YBM 2026 - Test 1)</option>
+              <option value="Test 2 (YBM 2026 - Test 2)">Test 2 (YBM 2026 - Test 2)</option>
+              <option value="Test 3 (YBM 2026 - Test 3)">Test 3 (YBM 2026 - Test 3)</option>
+              <option value="Test 4 (YBM 2026 - Test 4)">Test 4 (YBM 2026 - Test 4)</option>
+              <option value="Test 5 (YBM 2026 - Test 5)">Test 5 (YBM 2026 - Test 5)</option>
+              <option value="Test 6 (YBM 2026 - Test 6)">Test 6 (YBM 2026 - Test 6)</option>
+              <option value="Test 7 (YBM 2026 - Test 7)">Test 7 (YBM 2026 - Test 7)</option>
+              <option value="Test 8 (YBM 2026 - Test 8)">Test 8 (YBM 2026 - Test 8)</option>
+              <option value="Test 9 (YBM 2026 - Test 9)">Test 9 (YBM 2026 - Test 9)</option>
+              <option value="Test 10 (YBM 2026 - Test 10)">Test 10 (YBM 2026 - Test 10)</option>
+            </select>
+            <input id="adminSearchInput" type="search" placeholder="Tìm theo họ tên học viên..." />
+            <button id="clearLocalBtn" type="button" class="btn btn-danger-outline">Xóa dữ liệu cục bộ</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Bài Test (YBM 2026)</th>
+                  <th>Họ và tên</th>
+                  <th>Điểm</th>
+                  <th>Tỉ lệ</th>
+                  <th>Thời lượng</th>
+                  <th>Thời gian nộp</th>
+                  <th>Nguồn</th>
+                </tr>
+              </thead>
+              <tbody id="resultsTableBody">
+                <tr><td colspan="8" class="empty-cell">Chưa có dữ liệu bài làm.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details class="sync-config-card">
+            <summary>Cấu hình đồng bộ Google Sheets &amp; Mã Code.gs v4.3 dùng chung</summary>
+            <div class="sync-config-body">
+              <p class="muted">
+                Dữ liệu điểm đổ về tab <code id="syncSheetCode"></code> và cấu hình mở khóa + chế độ hiển thị đáp án lưu tại tab <code>_AppConfig</code> trên cùng Google Sheet.
+              </p>
+              <div class="sync-input-row">
+                <input id="appsScriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+                <button id="saveSyncUrlBtn" type="button" class="btn btn-primary">Lưu URL</button>
+                <button id="copyGasCodeBtn" type="button" class="btn btn-secondary">Sao chép mã Code.gs mới nhất</button>
+              </div>
+              <p id="syncSaveMsg" class="muted"></p>
+            </div>
+          </details>
+        </div>
+
+        <div id="adminReviewPane" class="admin-review-pane hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="data.js"></script>
+  <script src="exam-features.js"></script>
+  <script src="app.js"></script>
+  <script src="review-mode.js"></script>
+</body>
+</html>
