@@ -1,13 +1,13 @@
-// Google Apps Script Web App v4.3 — Dùng chung cho toàn bộ hệ thống TOEIC Web Quiz & TOEIC PRACTICE HUB:
+// Google Apps Script Web App v4.4 — Dùng chung cho toàn bộ hệ thống TOEIC Web Quiz & TOEIC PRACTICE HUB:
 //   - Phân quyền 2 cấp hoàn toàn ở phía máy chủ bằng SHA-256 có salt (KHÔNG lưu bất kỳ mật khẩu nào ở frontend):
 //       + Super Admin (TOEIC PRACTICE HUB): Mở khóa trang tổng hợp & có toàn quyền trên tất cả các trang con.
 //       + Page Admin: Mở khóa quản trị trên từng trang bài tập con.
 //   - Phân luồng dữ liệu theo từng tab (?sheet=...) + đồng bộ mở khóa đề, danh mục Hub & cấu hình Email qua tab "_AppConfig".
 //   - API tổng hợp "hubOverview", "setBatchEmailConfig", "saveHubCatalog" giúp TOEIC PRACTICE HUB tải/điều khiển toàn hệ thống tức thì.
-//   - Tự động lưu cột Duration (Thời lượng làm bài) và gửi Email HTML chi tiết (họ tên, tổng điểm, đúng/sai từng câu, thời lượng).
+//   - Tự động lưu cột Duration (Thời lượng làm bài), Details (chi tiết đúng/sai từng câu) và gửi Email HTML chi tiết.
 //   - Sử dụng LockService chống xung đột dữ liệu khi cả lớp bấm Nộp bài cùng lúc.
 
-const BACKEND_VERSION = "4.3";
+const BACKEND_VERSION = "4.4";
 const DEFAULT_SHEET_NAME = "650_Mini test Part 7 Đơn_ 29Qs";
 const CONFIG_SHEET_NAME = "_AppConfig";
 const EMAIL_CFG_PREFIX = "email_notify_cfg::";
@@ -85,7 +85,58 @@ function formatDurationVn_(sec) {
   return parts.join(" ");
 }
 
-function getOrCreateSheet(sheetName, hasTestCol, hasDurationCol) {
+function encodeQuestionDetails_(details) {
+  if (!Array.isArray(details) || details.length === 0) return "";
+  const compact = [];
+  for (let i = 0; i < details.length; i++) {
+    const it = details[i];
+    if (!it || typeof it !== "object") continue;
+    const qNum = Number(it.q);
+    if (!Number.isFinite(qNum) || qNum <= 0) continue;
+    const chosen = it.chosen ? String(it.chosen).trim().toUpperCase() : "";
+    const correct = it.correct ? String(it.correct).trim().toUpperCase() : "";
+    const ok = it.isCorrect ? 1 : 0;
+    compact.push([Math.round(qNum), chosen, correct, ok]);
+  }
+  return compact.length ? JSON.stringify(compact) : "";
+}
+
+function parseQuestionDetailsCell_(raw) {
+  if (!raw) return null;
+  let parsed = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed || (trimmed[0] !== "[" && trimmed[0] !== "{")) return null;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err) {
+      return null;
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const out = [];
+  for (let i = 0; i < parsed.length; i++) {
+    const entry = parsed[i];
+    if (Array.isArray(entry)) {
+      const qNum = Number(entry[0]);
+      if (!Number.isFinite(qNum) || qNum <= 0) continue;
+      const chosen = entry[1] ? String(entry[1]).trim().toUpperCase() : "";
+      const correct = entry[2] ? String(entry[2]).trim().toUpperCase() : "";
+      const ok = Number(entry[3]) === 1 ? 1 : 0;
+      out.push([Math.round(qNum), chosen, correct, ok]);
+    } else if (entry && typeof entry === "object") {
+      const qNum = Number(entry.q);
+      if (!Number.isFinite(qNum) || qNum <= 0) continue;
+      const chosen = entry.chosen ? String(entry.chosen).trim().toUpperCase() : "";
+      const correct = entry.correct ? String(entry.correct).trim().toUpperCase() : "";
+      const ok = entry.isCorrect ? 1 : 0;
+      out.push([Math.round(qNum), chosen, correct, ok]);
+    }
+  }
+  return out.length ? out : null;
+}
+
+function getOrCreateSheet(sheetName, hasTestCol, hasDurationCol, hasDetailsCol) {
   const targetName = String(sheetName || DEFAULT_SHEET_NAME).trim() || DEFAULT_SHEET_NAME;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sheet = ss.getSheetByName(targetName);
@@ -96,13 +147,14 @@ function getOrCreateSheet(sheetName, hasTestCol, hasDurationCol) {
     const header = ["ID", "Timestamp", "Name", "Score", "Total", "Percentage"];
     if (hasTestCol) header.push("Test");
     if (hasDurationCol) header.push("Duration");
+    if (hasDetailsCol) header.push("Details");
     sheet.appendRow(header);
   }
   return sheet;
 }
 
 function getSheetColumnMap(sheet) {
-  const map = { id: 0, timestamp: 1, name: 2, score: 3, total: 4, percentage: 5, test: -1, duration: -1, maxCol: 6 };
+  const map = { id: 0, timestamp: 1, name: 2, score: 3, total: 4, percentage: 5, test: -1, duration: -1, details: -1, maxCol: 6 };
   if (!sheet || sheet.getLastRow() === 0) return map;
   const lastCol = Math.max(1, sheet.getLastColumn());
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
@@ -117,6 +169,7 @@ function getSheetColumnMap(sheet) {
     else if (h === "percentage") map.percentage = c;
     else if (h === "test") map.test = c;
     else if (h === "duration" || h === "thời lượng" || h === "thoi luong") map.duration = c;
+    else if (h === "details" || h === "questiondetails" || h === "chi tiết câu" || h === "chi tiet cau") map.details = c;
   }
   return map;
 }
@@ -147,6 +200,10 @@ function readSheetResults_(sheet) {
     if (colMap.duration !== -1 && r[colMap.duration]) {
       item.durationFormatted = String(r[colMap.duration]);
     }
+    if (colMap.details !== -1 && r[colMap.details]) {
+      const parsedDetails = parseQuestionDetailsCell_(r[colMap.details]);
+      if (parsedDetails) item.qd = parsedDetails;
+    }
     results.push(item);
   }
   return results.reverse();
@@ -158,7 +215,11 @@ function ensureColumn_(sheet, headerName) {
   const targetLower = headerName.toLowerCase();
   for (let c = 0; c < headers.length; c++) {
     const h = String(headers[c] || "").trim().toLowerCase();
-    if (h === targetLower || (targetLower === "duration" && (h === "thời lượng" || h === "thoi luong"))) {
+    if (
+      h === targetLower ||
+      (targetLower === "duration" && (h === "thời lượng" || h === "thoi luong")) ||
+      (targetLower === "details" && (h === "questiondetails" || h === "chi tiết câu" || h === "chi tiet cau"))
+    ) {
       return c;
     }
   }
@@ -336,6 +397,7 @@ function buildHubOverviewPayload_(appsInput) {
     multiTab: true,
     configSupported: true,
     emailNotifySupported: true,
+    questionStatsSupported: true,
     ownerEmail: ownerEmail,
     spreadsheetId: ss.getId(),
     customCatalog: customCatalog,
@@ -479,6 +541,7 @@ function doGet(e) {
       multiTab: true,
       configSupported: true,
       emailNotifySupported: true,
+      questionStatsSupported: true,
       key: key,
       value: val
     });
@@ -512,6 +575,7 @@ function doGet(e) {
     multiTab: true,
     configSupported: true,
     emailNotifySupported: true,
+    questionStatsSupported: true,
     emailConfig: resolveEmailConfig_(sheet.getName()),
     sheet: sheet.getName(),
     results: results
@@ -596,6 +660,7 @@ function doPost(e) {
         multiTab: true,
         configSupported: true,
         emailNotifySupported: true,
+        questionStatsSupported: true,
         key: cfgKey,
         value: data.value
       });
@@ -619,6 +684,7 @@ function doPost(e) {
         multiTab: true,
         configSupported: true,
         emailNotifySupported: true,
+        questionStatsSupported: true,
         emailConfig: resolveEmailConfig_(targetSheet)
       });
     }
@@ -637,7 +703,7 @@ function doPost(e) {
         subject: "[TOEIC] Email kiểm tra thông báo nộp bài — " + targetSheet,
         body: "Hệ thống thông báo bài nộp TOEIC cho tab \"" + targetSheet + "\" đã được kết nối thành công.\nNgười nhận: " + dest
       });
-      return jsonResponse({ status: "ok", version: BACKEND_VERSION, sentTo: dest, emailNotifySupported: true });
+      return jsonResponse({ status: "ok", version: BACKEND_VERSION, sentTo: dest, emailNotifySupported: true, questionStatsSupported: true });
     }
 
     if (targetSheet === CONFIG_SHEET_NAME) {
@@ -646,9 +712,12 @@ function doPost(e) {
 
     const wantsTestCol = Boolean(data.testTitle);
     const hasDuration = Boolean(data.durationFormatted || Number(data.durationSeconds || 0) > 0);
-    const sheet = getOrCreateSheet(targetSheet, wantsTestCol, hasDuration);
+    const encodedDetails = encodeQuestionDetails_(data.questionDetails);
+    const hasDetails = Boolean(encodedDetails);
+    const sheet = getOrCreateSheet(targetSheet, wantsTestCol, hasDuration, hasDetails);
     if (wantsTestCol) ensureColumn_(sheet, "Test");
     if (hasDuration) ensureColumn_(sheet, "Duration");
+    if (hasDetails) ensureColumn_(sheet, "Details");
 
     const colMap = getSheetColumnMap(sheet);
     const rowArr = [];
@@ -663,6 +732,9 @@ function doPost(e) {
     if (colMap.test !== -1) rowArr[colMap.test] = data.testTitle || "Test 1";
     if (colMap.duration !== -1) {
       rowArr[colMap.duration] = String(data.durationFormatted || formatDurationVn_(data.durationSeconds));
+    }
+    if (colMap.details !== -1 && encodedDetails) {
+      rowArr[colMap.details] = encodedDetails;
     }
 
     sheet.appendRow(rowArr);
@@ -691,6 +763,7 @@ function doPost(e) {
       multiTab: true,
       configSupported: true,
       emailNotifySupported: true,
+      questionStatsSupported: true,
       emailSent: emailSent,
       emailError: emailError,
       sheet: sheet.getName()
